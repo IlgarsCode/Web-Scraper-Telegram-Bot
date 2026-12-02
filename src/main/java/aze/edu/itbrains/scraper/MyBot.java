@@ -6,19 +6,21 @@ import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
-import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 public class MyBot extends TelegramLongPollingBot {
 
-    @Override
-    public String getBotUsername() {
-        return "L7Scraping_bot";
+    private final String botUsername;
+
+    public MyBot(String botToken, String botUsername) {
+        super(botToken);
+        this.botUsername = botUsername;
     }
 
     @Override
-    public String getBotToken() {
-        return "";
+    public String getBotUsername() {
+        return botUsername;
     }
 
     @Override
@@ -52,8 +54,9 @@ public class MyBot extends TelegramLongPollingBot {
                             sendMsg(chatId, "📋 Məhsullar (" + (start + 1) + " - " + end + "):\n\n" + names);
                         }
 
-                    } catch (IOException e) {
-                        sendMsg(chatId, "❌ Məhsullar yüklənməsində xəta baş verdi. Zəhmət olmasa biraz sonra yenidən cəhd edin: " + e.getMessage());
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                        sendMsg(chatId, "❌ Məhsullar yüklənməsində xəta baş verdi. Zəhmət olmasa biraz sonra yenidən cəhd edin.");
                     }
                 }).start();
                 return;
@@ -65,9 +68,11 @@ public class MyBot extends TelegramLongPollingBot {
                 try {
                     List<Scraper.Product> allProducts = Scraper.scrapeAllProducts();
                     Scraper.Product found = null;
+                    // Locale.ROOT: Azərbaycan/türk lokalında "I" -> "ı" çevrilməsinin qarşısını alır
+                    String query = userMessage.toLowerCase(Locale.ROOT);
 
                     for (Scraper.Product p : allProducts) {
-                        if (p.name.toLowerCase().contains(userMessage.toLowerCase())) {
+                        if (p.name.toLowerCase(Locale.ROOT).contains(query)) {
                             String link = p.url.startsWith("http") ? p.url : "https://www.scrapingcourse.com" + p.url;
                             found = Scraper.scrapeProductFromPage(link);
                             break;
@@ -87,8 +92,10 @@ public class MyBot extends TelegramLongPollingBot {
                         sendMsg(chatId, "❌ Məhsul tapılmadı. Zəhmət olmasa məhsulun adını düzgün yazın.");
                     }
 
-                } catch (IOException e) {
-                    sendMsg(chatId, "❌ Xəta baş verdi: " + e.getMessage());
+                } catch (Exception e) {
+                    // Exception: IOException-dan əlavə gözlənilməz xətalarda da istifadəçi cavabsız qalmasın
+                    e.printStackTrace();
+                    sendMsg(chatId, "❌ Xəta baş verdi. Zəhmət olmasa biraz sonra yenidən cəhd edin.");
                 }
             }).start();
         }

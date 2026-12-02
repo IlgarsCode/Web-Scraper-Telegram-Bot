@@ -46,7 +46,7 @@ public class Scraper {
 
         for (Element item : items) {
             String name = item.select("h2").text();
-            String price = item.select("span.amount").first().text();
+            String price = textOrDefault(item.selectFirst("span.amount"));
             String productUrl = item.select("a").attr("href");
             String image = item.select("img").attr("src");
 
@@ -70,22 +70,38 @@ public class Scraper {
             futures.add(executor.submit(() -> scrapeProductsFromPage(pageUrl)));
         }
 
-        for (Future<List<Product>> f : futures) {
-            try {
-                allProducts.addAll(f.get());
-            } catch (Exception e) {
-                e.printStackTrace();
+        int failedPages = 0;
+        Exception lastError = null;
+        try {
+            for (Future<List<Product>> f : futures) {
+                try {
+                    allProducts.addAll(f.get());
+                } catch (Exception e) {
+                    failedPages++;
+                    lastError = e;
+                    e.printStackTrace();
+                }
             }
+        } finally {
+            executor.shutdown();
         }
-        executor.shutdown();
+
+        // Bütün səhifələr uğursuz olubsa, boş siyahı qaytarmaq "məhsul tapılmadı" kimi görünərdi.
+        if (failedPages == totalPages) {
+            throw new IOException("Sayta qoşulmaq mümkün olmadı (" + failedPages + " səhifə yüklənmədi)", lastError);
+        }
         return allProducts;
+    }
+
+    private static String textOrDefault(Element element) {
+        return element != null ? element.text() : "Məlumat yoxdur";
     }
 
     public static Product scrapeProductFromPage(String url) throws IOException {
         Document doc = Jsoup.connect(url).userAgent("Mozilla/5.0").timeout(10000).get();
 
         String name = doc.select("h1.product_title").text();
-        String price = doc.select("p.price span.amount").first().text();
+        String price = textOrDefault(doc.selectFirst("p.price span.amount"));
         String image = doc.select(".woocommerce-product-gallery__image img").attr("src");
         String description = doc.select("div#tab-description").text();
 
